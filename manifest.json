@@ -1,8 +1,8 @@
 {
   "id": "github.ima.flow",
   "name": "Ima-Flow",
-  "version": "1.0.7",
-  "versionCode": 8,
+  "version": "1.0.8",
+  "versionCode": 9,
   "apiVersion": 1,
   "author": "Hunter",
   "homepage": "https://github.com/hunter-pkg/IMA-Music",
@@ -85,6 +85,11 @@
       "key": "reset_cache",
       "type": "button",
       "label": "Clear cache and mirror cooldowns"
+    },
+    {
+      "key": "monochrome_token",
+      "type": "secret",
+      "label": "Monochrome or HiFi Bearer Token (optional)"
     }
   ],
   "icon": "icon.png"

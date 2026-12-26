@@ -1,5 +1,5 @@
 // Ima-Flow v1.0.4 (ES5 for IMA / Revera / Orpheon Rhino runtime)
-var EXT_VER = 'v107';
+var EXT_VER = 'v108';
 var FLAC_TIMEOUT_MS = 2200;
 var FAST_TIMEOUT_MS = 2000;
 var COOLDOWN_MS = 10 * 60 * 1000;
@@ -213,6 +213,37 @@ function monoArtistText(item) {
   return '';
 }
 
+
+function verifyStreamUrl(url, headers) {
+  try {
+    var h = {};
+    if (headers) {
+      for (var k in headers) {
+        if (headers.hasOwnProperty(k)) h[k] = headers[k];
+      }
+    }
+    h["Range"] = "bytes=0-1";
+    var r = myspoti.http.get(url, { timeout: 1500, headers: h });
+    if (r && (r.status === 200 || r.status === 206)) return true;
+    logMsg("probe refused status=" + (r ? (r.status || r.error || "ERR") : "NULL"));
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+function monoHeaders() {
+  var h = {
+    "Accept": "application/json",
+    "Origin": "https://monochrome.st",
+    "Referer": "https://monochrome.st/",
+    "User-Agent": MOBILE_UA
+  };
+  var tok = String(getSetting("monochrome_token", "") || "").trim();
+  if (tok) h["Authorization"] = tok.indexOf("Bearer ") === 0 ? tok : ("Bearer " + tok);
+  return h;
+}
+
 function pickDirectMonochromeFlac(baseUrl, body, track) {
   var data = safeJson(body);
   var items = extractMonoItems(data);
@@ -275,11 +306,7 @@ function pickDirectMonochromeFlac(baseUrl, body, track) {
     bitDepth: bitDepth,
     sampleRate: sampleRate,
     durationMs: durMs || undefined,
-    headers: {
-      'Origin': 'https://monochrome.st',
-      'Referer': 'https://monochrome.st/',
-      'User-Agent': MOBILE_UA
-    },
+    headers: monoHeaders(),
     label: 'Monochrome FLAC ' + bitDepth + 'bit/' + (sampleRate / 1000) + 'kHz'
   };
 }
@@ -538,9 +565,19 @@ function resolveTrack(track) {
 
   var entry = null;
   if (monoBody) {
-    entry = directMono
+    var cand = directMono
       ? pickDirectMonochromeFlac(monoBase, monoBody, track)
       : resolveCustomHifiStream(monoBase, monoBody, track);
+    if (cand && cand.url) {
+      if (verifyStreamUrl(cand.url, cand.headers)) {
+        entry = cand;
+      } else {
+        storageSet("cd_" + EXT_VER + "_mono", String(Date.now() + COOLDOWN_MS));
+        logMsg("Monochrome stream blocked (401/403), switching to JioSaavn 320k");
+      }
+    } else if (cand && cand.manifest) {
+      entry = cand;
+    }
   }
   if (!entry && jioBody) entry = pickJioSaavnStream(jioBody, track);
   if (!entry && ytmBody) entry = pickYtmStream(ytmBody);
