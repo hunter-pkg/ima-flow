@@ -81,19 +81,27 @@ function decodeHtml(s) {
 }
 function cleanTitle(title) {
   return decodeHtml(title)
-    .replace(/\s*\(From\s+"[^"]+"\)/ig, '')
-    .replace(/\s*\(From\s+'[^']+'\)/ig, '')
-    .replace(/\s*\(From\s+[^)]+\)/ig, '')
-    .replace(/\s*[-–—]\s*From\s+["'][^"']+["'].*$/ig, '')
-    .replace(/\s*[-–—]\s*From\s+.*$/ig, '')
-    .replace(/\s*\((?:feat\.?\vert{}ft\.?\vert{}with)\s+[^)]+\)/ig, '')
-    .replace(/\s*\((?:Original\s+)?Motion\s+Picture\s+Soundtrack[^)]*\)/ig, '')
-    .replace(/\s*\(Soundtrack[^)]*\)/ig, '')
-    .replace(/\s*\(OST\)/ig, '')
-    .replace(/\s*\((?:Remastered[^)]*\vert{}Radio\s+Edit\vert{}Single\s+Version)\)/ig, '')
-    .replace(/\s*\[[^\]]+\]/g, '')
-    .replace(/\s*[-–—]\s*(?:Remastered.*|Single Version|Radio Edit|(?:Original\s+)?Motion\s+Picture\s+Soundtrack.*|Version,?\s*\d+)$/ig, '')
-    .replace(/\s+/g, ' ').trim();
+    .replace(/\s*\(From\s+"[^"]+"\)/ig, "")
+    .replace(/\s*\(From\s+'[^']+'\)/ig, "")
+    .replace(/\s*\(From\s+[^)]+\)/ig, "")
+    .replace(/\s*[-–—]\s*From\s+.*$/ig, "")
+    .replace(/\s*\(feat\.?\s+[^)]+\)/ig, "")
+    .replace(/\s*\(ft\.?\s+[^)]+\)/ig, "")
+    .replace(/\s*\(with\s+[^)]+\)/ig, "")
+    .replace(/\s*\(Original\s+Motion\s+Picture\s+Soundtrack[^)]*\)/ig, "")
+    .replace(/\s*\(Motion\s+Picture\s+Soundtrack[^)]*\)/ig, "")
+    .replace(/\s*\(Soundtrack[^)]*\)/ig, "")
+    .replace(/\s*\(OST\)/ig, "")
+    .replace(/\s*\(Remastered[^)]*\)/ig, "")
+    .replace(/\s*\(Radio\s+Edit\)/ig, "")
+    .replace(/\s*\(Single\s+Version\)/ig, "")
+    .replace(/\s*\[[^\]]+\]/g, "")
+    .replace(/\s*[-–—]\s*Remastered.*$/ig, "")
+    .replace(/\s*[-–—]\s*Single Version.*$/ig, "")
+    .replace(/\s*[-–—]\s*Radio Edit.*$/ig, "")
+    .replace(/\s*[-–—]\s*Original Motion Picture Soundtrack.*$/ig, "")
+    .replace(/\s*[-–—]\s*Version,?\s*\d+$/ig, "")
+    .replace(/\s+/g, " ").trim();
 }
 function normalizeStr(s) {
   return decodeHtml(s).toLowerCase().replace(/lo[\s-]+fi/g, 'lofi').replace(/sped[\s-]+up/g, 'sped').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
