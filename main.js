@@ -1,9 +1,16 @@
-// ima-flow v1.0.0 (ES5 for IMA / Orpheon Rhino runtime)
-var FLAC_TIMEOUT_MS = 2300;
+// ima-flow v1.0.1 (ES5 for IMA / Orpheon Rhino runtime)
+var FLAC_TIMEOUT_MS = 2200;
 var FAST_TIMEOUT_MS = 1800;
 var COOLDOWN_MS = 15 * 60 * 1000;
 var CACHE_TTL_MS = 12 * 60 * 1000;
 var DURATION_TOLERANCE_MS = 15000;
+var MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36';
+
+function logMsg(msg) {
+  try {
+    if (typeof console !== 'undefined' && console.log) console.log('[ima-flow] ' + msg);
+  } catch (e) {}
+}
 
 function getSetting(key, fallback) {
   try {
@@ -37,15 +44,14 @@ function storageSet(key, val) {
 }
 
 function cacheGen() {
-  return storageGet('cache_gen') || '1';
+  return storageGet('cache_gen') || '2';
 }
 
 function clearAllState() {
   storageSet('cd_monochrome', '0');
-  storageSet('cd_qobuz', '0');
   storageSet('fail_monochrome', '0');
-  storageSet('fail_qobuz', '0');
   storageSet('cache_gen', String(Date.now()));
+  logMsg('cache and cooldowns cleared');
 }
 
 function isOnCooldown(hostKey) {
@@ -160,7 +166,7 @@ function resolveMonochromeStream(baseUrl, item, wantHiRes) {
   var data = httpGetJson(
     baseUrl + '/track/?id=' + encodeURIComponent(String(id)) + '&quality=' + q,
     FLAC_TIMEOUT_MS,
-    { 'Accept': 'application/json' }
+    { 'Accept': 'application/json', 'Origin': 'https://monochrome.st', 'Referer': 'https://monochrome.st/' }
   );
   if (!data) return null;
 
@@ -172,8 +178,8 @@ function resolveMonochromeStream(baseUrl, item, wantHiRes) {
 
   if (directUrl && directUrl.indexOf('http') === 0) {
     return {
-      url: directUrl, mimeType: 'audio/flac', format: 'flac',
-      codec: 'flac', bitDepth: bitDepth, sampleRate: sampleRate, durationMs: durMs
+      url: directUrl, mimeType: 'audio/flac', format: 'flac', codec: 'flac',
+      bitDepth: bitDepth, sampleRate: sampleRate, durationMs: durMs, label: 'Monochrome FLAC'
     };
   }
 
@@ -186,13 +192,15 @@ function resolveMonochromeStream(baseUrl, item, wantHiRes) {
       return {
         url: jm.urls[0], mimeType: m,
         format: isFlac ? 'flac' : 'm4a', codec: isFlac ? 'flac' : 'aac',
-        bitDepth: isFlac ? bitDepth : undefined, sampleRate: sampleRate, durationMs: durMs
+        bitDepth: isFlac ? bitDepth : undefined, sampleRate: sampleRate,
+        durationMs: durMs, label: isFlac ? 'Monochrome FLAC' : 'Monochrome AAC'
       };
     }
     if (decoded.indexOf('<MPD') !== -1) {
       return {
         manifest: inner.manifest, mimeType: 'application/dash+xml', format: 'dash-flac',
-        codec: 'flac', bitDepth: bitDepth, sampleRate: sampleRate, durationMs: durMs
+        codec: 'flac', bitDepth: bitDepth, sampleRate: sampleRate,
+        durationMs: durMs, label: 'Monochrome DASH FLAC'
       };
     }
   }
@@ -224,47 +232,10 @@ function pickMonochromeCandidate(body, track) {
   return null;
 }
 
-function pickQobuzStream(body, track, baseUrl, wantHiRes) {
-  var data = safeJson(body);
-  if (!data) return null;
-  var tracks = (data.data && data.data.tracks && data.data.tracks.items) ||
-               (data.tracks && data.tracks.items) || data.items || data.results || [];
-  if (!tracks.length) return null;
-
-  var targetIsrc = track.isrc ? String(track.isrc).toUpperCase() : '';
-  var targetDur = track.durationMs || 0;
-  var picked = null;
-
-  for (var i = 0; i < tracks.length; i++) {
-    var t = tracks[i];
-    if (targetIsrc && t.isrc && String(t.isrc).toUpperCase() === targetIsrc) {
-      picked = t; break;
-    }
-    var durMs = t.duration ? Number(t.duration) * 1000 : 0;
-    if (!picked && durationMatches(targetDur, durMs)) picked = t;
-  }
-  if (!picked || !picked.id) return null;
-
-  var fmt = wantHiRes ? '27' : '6';
-  var sd = httpGetJson(
-    baseUrl + '/api/stream?track_id=' + encodeURIComponent(String(picked.id)) + '&quality=' + fmt,
-    FLAC_TIMEOUT_MS,
-    { 'Accept': 'application/json' }
-  );
-  var url = sd && (sd.url || (sd.data && sd.data.url));
-  if (!url || url.indexOf('http') !== 0) return null;
-
-  return {
-    url: url, mimeType: 'audio/flac', format: 'flac', codec: 'flac',
-    bitDepth: wantHiRes ? 24 : 16, sampleRate: wantHiRes ? 96000 : 44100,
-    durationMs: picked.duration ? Number(picked.duration) * 1000 : undefined
-  };
-}
-
 function pickJioSaavnStream(body, track) {
   var data = safeJson(body);
   if (!data) return null;
-  var results = (data.data && data.data.results) || data.results || [];
+  var results = data.results || (data.data && data.data.results) || [];
   if (!results.length) return null;
 
   var targetDur = track.durationMs || 0;
@@ -272,28 +243,36 @@ function pickJioSaavnStream(body, track) {
   var best = null;
 
   for (var i = 0; i < results.length; i++) {
-    var song = results[i];
-    var durMs = song.duration ? Number(song.duration) * 1000 : 0;
+    var s = results[i];
+    var mi = s.more_info || {};
+    var enc = mi.encrypted_media_url || s.encrypted_media_url;
+    if (!enc) continue;
+    var durMs = Number(mi.duration || s.duration || 0) * 1000;
     if (!durationMatches(targetDur, durMs)) continue;
-    var sn = normalizeStr(song.name || song.title || '');
+    var sn = normalizeStr(s.title || s.song || s.name || '');
     if (sn === targetTitle || sn.indexOf(targetTitle) !== -1 || targetTitle.indexOf(sn) !== -1) {
-      best = song; break;
+      best = s; break;
     }
-    if (!best) best = song;
+    if (!best) best = s;
   }
-  if (!best || !best.downloadUrl || !best.downloadUrl.length) return null;
+  if (!best) return null;
 
-  var chosen = null;
-  for (var k = best.downloadUrl.length - 1; k >= 0; k--) {
-    var it = best.downloadUrl[k];
-    if (it && it.url && it.quality === '320kbps') { chosen = it; break; }
-    if (!chosen && it && it.url) chosen = it;
-  }
-  if (!chosen) return null;
+  var bmi = best.more_info || {};
+  var encUrl = bmi.encrypted_media_url || best.encrypted_media_url;
+  var isLow = String(bmi['320kbps']) === 'false' || String(best['320kbps']) === 'false';
+  var br = isLow ? '160' : '320';
+  var authUrl = 'https://www.jiosaavn.com/api.php?__call=song.generateAuthToken'
+    + '&url=' + encodeURIComponent(encUrl)
+    + '&bitrate=' + br + '&api_version=4&_format=json&ctx=web6dot0&_marker=0';
 
+  var auth = httpGetJson(authUrl, FAST_TIMEOUT_MS, { 'Accept': 'application/json', 'User-Agent': MOBILE_UA });
+  var finalUrl = auth && auth.auth_url;
+  if (!finalUrl || finalUrl.indexOf('http') !== 0) return null;
+
+  var bDur = Number(bmi.duration || best.duration || 0) * 1000;
   return {
-    url: chosen.url, mimeType: 'audio/mp4', format: 'm4a', codec: 'aac',
-    sampleRate: 44100, durationMs: best.duration ? Number(best.duration) * 1000 : undefined
+    url: finalUrl, mimeType: 'audio/mp4', format: 'm4a', codec: 'aac',
+    sampleRate: 44100, durationMs: bDur || undefined, label: 'JioSaavn AAC ' + br + 'k'
   };
 }
 
@@ -323,18 +302,24 @@ function pickYtmStream(body) {
     var formats = pJson && pJson.streamingData && pJson.streamingData.adaptiveFormats;
     if (!formats || !formats.length) return null;
 
-    var best = null;
+    var bestMp4 = null, bestAny = null;
     for (var i = 0; i < formats.length; i++) {
       var f = formats[i];
-      if (!f || !f.url || !f.mimeType || f.mimeType.indexOf('audio/mp4') !== 0) continue;
-      if (!best || (f.bitrate || 0) > (best.bitrate || 0)) best = f;
+      if (!f || !f.url || !f.mimeType || f.mimeType.indexOf('audio/') !== 0) continue;
+      if (f.mimeType.indexOf('audio/mp4') === 0) {
+        if (!bestMp4 || (f.bitrate || 0) > (bestMp4.bitrate || 0)) bestMp4 = f;
+      }
+      if (!bestAny || (f.bitrate || 0) > (bestAny.bitrate || 0)) bestAny = f;
     }
+    var best = bestMp4 || bestAny;
     if (!best) return null;
-
+    var isMp4 = best.mimeType.indexOf('audio/mp4') === 0;
     return {
-      url: best.url, mimeType: 'audio/mp4', format: 'm4a', codec: 'aac',
+      url: best.url, mimeType: isMp4 ? 'audio/mp4' : 'audio/webm',
+      format: isMp4 ? 'm4a' : 'opus', codec: isMp4 ? 'aac' : 'opus',
       sampleRate: Number(best.audioSampleRate || 44100),
-      durationMs: best.approxDurationMs ? Number(best.approxDurationMs) : undefined
+      durationMs: best.approxDurationMs ? Number(best.approxDurationMs) : undefined,
+      label: 'YT Music'
     };
   } catch (e) { return null; }
 }
@@ -369,44 +354,52 @@ function resolveTrack(track) {
   var qChoice = getSetting('quality', 'CD Lossless FLAC');
   var wantFlac = qChoice !== 'Fast 320k AAC';
   var wantHiRes = qChoice === 'Hi Res FLAC';
-  var monoBase = trimSlash(getSetting('monochrome_url', 'https://tracks.monochrome.st'));
-  var qobuzBase = trimSlash(getSetting('qobuz_url', 'https://mls.kouzu.in'));
+  var monoBase = trimSlash(getSetting('monochrome_url', 'https://eu-central.monochrome.tf'));
 
-  var reqs = [];
-  var tags = [];
+  var reqs = [], tags = [];
 
   if (wantFlac && getBool('enable_monochrome', true) && !isOnCooldown('monochrome')) {
-    reqs.push({ url: monoBase + '/search/?s=' + encodeURIComponent(query), method: 'GET', timeout: FLAC_TIMEOUT_MS, headers: { 'Accept': 'application/json' } });
-    tags.push('monochrome');
+    reqs.push({
+      url: monoBase + '/search/?s=' + encodeURIComponent(query),
+      method: 'GET', timeout: FLAC_TIMEOUT_MS,
+      headers: { 'Accept': 'application/json', 'Origin': 'https://monochrome.st', 'Referer': 'https://monochrome.st/' }
+    });
+    tags.push('mono');
   }
-  if (wantFlac && getBool('enable_qobuz', true) && !isOnCooldown('qobuz')) {
-    reqs.push({ url: qobuzBase + '/api/search?q=' + encodeURIComponent(query), method: 'GET', timeout: FLAC_TIMEOUT_MS, headers: { 'Accept': 'application/json' } });
-    tags.push('qobuz');
+  if (getBool('enable_jiosaavn', true)) {
+    reqs.push({
+      url: 'https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=' + encodeURIComponent(query) + '&n=5',
+      method: 'GET', timeout: FAST_TIMEOUT_MS,
+      headers: { 'Accept': 'application/json', 'User-Agent': MOBILE_UA }
+    });
+    tags.push('jio');
   }
-  if (getBool('enable_jiosaavn', true) && reqs.length < 4) {
-    reqs.push({ url: 'https://jio.shnwaz.dev/api/search/songs?query=' + encodeURIComponent(query) + '&limit=5', method: 'GET', timeout: FAST_TIMEOUT_MS, headers: { 'Accept': 'application/json' } });
-    tags.push('jiosaavn');
-  }
-  if (getBool('enable_ytm', true) && reqs.length < 4) {
+  if (getBool('enable_ytm', true)) {
     reqs.push({
       url: 'https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
-      method: 'POST', timeout: FAST_TIMEOUT_MS, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: query, params: 'EgWKAQIIAWoKEAoQAxAEEAkQBQ%3D%3D', context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20261201.01.00', hl: 'en', gl: 'IN' } } })
+      method: 'POST', timeout: FAST_TIMEOUT_MS,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: query,
+        params: 'EgWKAQIIAWoKEAoQAxAEEAkQBQ==',
+        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20261201.01.00', hl: 'en', gl: 'IN' } }
+      })
     });
     tags.push('ytm');
   }
   if (!reqs.length) return null;
 
   var resps = runParallel(reqs);
-  var monoBody = null, qobuzBody = null, jioBody = null, ytmBody = null;
+  var monoBody = null, jioBody = null, ytmBody = null, stat = [];
   for (var i = 0; i < resps.length; i++) {
     var tag = tags[i], res = resps[i];
+    var code = res ? res.status : 'ERR';
+    stat.push(tag + '=' + code);
     var ok = res && res.status === 200 && res.body;
-    if (tag === 'monochrome') {
-      if (ok && safeJson(res.body)) { monoBody = res.body; markSuccess('monochrome'); } else markFailure('monochrome');
-    } else if (tag === 'qobuz') {
-      if (ok && safeJson(res.body)) { qobuzBody = res.body; markSuccess('qobuz'); } else markFailure('qobuz');
-    } else if (tag === 'jiosaavn' && ok) jioBody = res.body;
+    if (tag === 'mono') {
+      if (ok && safeJson(res.body)) { monoBody = res.body; markSuccess('monochrome'); }
+      else markFailure('monochrome');
+    } else if (tag === 'jio' && ok) jioBody = res.body;
     else if (tag === 'ytm' && ok) ytmBody = res.body;
   }
 
@@ -415,9 +408,10 @@ function resolveTrack(track) {
     var item = pickMonochromeCandidate(monoBody, track);
     if (item) entry = resolveMonochromeStream(monoBase, item, wantHiRes);
   }
-  if (!entry && qobuzBody) entry = pickQobuzStream(qobuzBody, track, qobuzBase, wantHiRes);
   if (!entry && jioBody) entry = pickJioSaavnStream(jioBody, track);
   if (!entry && ytmBody) entry = pickYtmStream(ytmBody);
+
+  logMsg(query + ' [' + stat.join(' ') + '] -> ' + (entry ? entry.label : 'miss'));
   if (entry) setCached(trackId, entry);
   return entry;
 }
@@ -444,7 +438,6 @@ myspoti.provide('download-source', function (t) { return toDownloadAnswer(resolv
 myspoti.provide('status', function () {
   var a = [];
   if (getBool('enable_monochrome', true) && !isOnCooldown('monochrome')) a.push('Monochrome FLAC');
-  if (getBool('enable_qobuz', true) && !isOnCooldown('qobuz')) a.push('Qobuz FLAC');
   if (getBool('enable_jiosaavn', true)) a.push('JioSaavn 320k');
   if (getBool('enable_ytm', true)) a.push('YT Music');
   return { live: a.length > 0, detail: a.join(' · ') };

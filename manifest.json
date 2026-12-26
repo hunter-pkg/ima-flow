@@ -1,15 +1,15 @@
 {
   "id": "github.ima.flow",
   "name": "ima-flow",
-  "version": "1.0.0",
-  "versionCode": 1,
+  "version": "1.0.1",
+  "versionCode": 2,
   "apiVersion": 1,
   "author": "Hunter",
-  "description": "Zero delay parallel lossless FLAC and 320k AAC source for IMA.",
+  "description": "Zero delay parallel lossless FLAC and 320k AAC source from the creator of IMA.",
   "actions": [
     {
       "name": "audio.source",
-      "why": "Stream lossless FLAC and fast 320k AAC audio"
+      "why": "Stream lossless FLAC and official 320k AAC audio"
     },
     {
       "name": "download.source",
@@ -28,12 +28,11 @@
       "hosts": [
         "tracks.monochrome.st",
         "*.monochrome.st",
-        "mls.kouzu.in",
-        "*.kouzu.in",
-        "jio.shnwaz.dev",
+        "*.monochrome.tf",
+        "www.jiosaavn.com",
         "music.youtube.com"
       ],
-      "why": "Query FLAC mirrors, JioSaavn, and YouTube Music"
+      "why": "Query Monochrome FLAC, official JioSaavn, and YouTube Music"
     }
   ],
   "settings": [
@@ -55,15 +54,9 @@
       "default": true
     },
     {
-      "key": "enable_qobuz",
-      "type": "toggle",
-      "label": "Qobuz Backup FLAC",
-      "default": true
-    },
-    {
       "key": "enable_jiosaavn",
       "type": "toggle",
-      "label": "JioSaavn 320k AAC",
+      "label": "JioSaavn 320k AAC (Official)",
       "default": true
     },
     {
@@ -76,13 +69,7 @@
       "key": "monochrome_url",
       "type": "text",
       "label": "Monochrome or HiFi URL",
-      "default": "https://tracks.monochrome.st"
-    },
-    {
-      "key": "qobuz_url",
-      "type": "text",
-      "label": "Qobuz Backup URL",
-      "default": "https://mls.kouzu.in"
+      "default": "https://eu-central.monochrome.tf"
     },
     {
       "key": "reset_cache",
