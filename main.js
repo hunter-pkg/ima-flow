@@ -1,5 +1,5 @@
 // Ima-Flow v1.0.9 (ES5 for IMA / Revera Rhino runtime)
-var EXT_VER = 'v109';
+var EXT_VER = 'v110';
 var FLAC_TIMEOUT_MS = 2200;
 var FAST_TIMEOUT_MS = 2000;
 var PROBE_TIMEOUT_MS = 1500;
@@ -303,7 +303,7 @@ function resolveCustomHifiStream(baseUrl, body, track) {
     var jm = safeJson(b64Decode(inner.manifest));
     if (jm && jm.urls && jm.urls.length) {
       var m = jm.mimeType || 'audio/flac', fl = m.indexOf('flac') !== -1;
-      return { url: jm.urls[0], mimeType: m, format: fl ? 'flac' : 'm4a', codec: fl ? 'flac' : 'aac', bitDepth: fl ? bd : undefined, sampleRate: sr, durationMs: dur, source: fl ? ((bd > 16 || sr > 48000) ? 'Hi-Res Lossless' : 'Lossless') : 'High Quality', label: fl ? 'HiFi FLAC' : 'HiFi AAC' };
+      return { url: jm.urls[0], mimeType: m, format: fl ? 'flac' : 'm4a', codec: fl ? 'flac' : 'aac', bitDepth: fl ? bd : undefined, sampleRate: sr, durationMs: dur, source: fl ? ((bd > 16 || sr > 48000) ? 'Hi-Res Lossless' : 'Lossless') : 'Very High', label: fl ? 'HiFi FLAC' : 'HiFi AAC' };
     }
   }
   return null;
@@ -350,7 +350,7 @@ function pickJioSaavnStream(body, track) {
     if (!rawUrl || rawUrl.indexOf('http') !== 0) continue;
     var dUrl = toDirectSaavnUrl(rawUrl), hdrs = { 'User-Agent': MOBILE_UA };
     var fUrl = verifyStreamUrl(dUrl, hdrs) ? dUrl : (rawUrl !== dUrl && verifyStreamUrl(rawUrl, hdrs) ? rawUrl : null);
-    if (fUrl) return { url: fUrl, mimeType: 'audio/mp4', format: 'm4a', codec: 'aac', sampleRate: 44100, durationMs: c.durMs || undefined, headers: hdrs, source: c.br === '320' ? 'High Quality' : 'Lossy', label: 'JioSaavn AAC ' + c.br + 'k' };
+    if (fUrl) return { url: fUrl, mimeType: 'audio/mp4', format: 'm4a', codec: 'aac', sampleRate: 44100, durationMs: c.durMs || undefined, headers: hdrs, source: c.br === '320' ? 'Very High' : 'Lossy', label: 'JioSaavn AAC ' + c.br + 'k' };
   }
   return null;
 }
@@ -398,7 +398,7 @@ function pickYtmStream(body, track) {
     var hdrs = { 'User-Agent': YTM_IOS_UA };
     if (!verifyStreamUrl(best.url, hdrs)) return null;
     var mp4 = best.mimeType.indexOf('audio/mp4') === 0, kbps = best.bitrate ? Math.round(best.bitrate / 1000) : 128;
-    return { url: best.url, mimeType: mp4 ? 'audio/mp4' : 'audio/webm', format: mp4 ? 'm4a' : 'opus', codec: mp4 ? 'aac' : 'opus', sampleRate: Number(best.audioSampleRate || 44100), durationMs: best.approxDurationMs ? Number(best.approxDurationMs) : undefined, headers: hdrs, source: kbps >= 240 ? 'High Quality' : 'Lossy', label: 'YT Music ' + kbps + 'k' };
+    return { url: best.url, mimeType: mp4 ? 'audio/mp4' : 'audio/webm', format: mp4 ? 'm4a' : 'opus', codec: mp4 ? 'aac' : 'opus', sampleRate: Number(best.audioSampleRate || 44100), durationMs: best.approxDurationMs ? Number(best.approxDurationMs) : undefined, headers: hdrs, source: kbps >= 240 ? 'Very High' : 'Lossy', label: 'YT Music ' + kbps + 'k' };
   } catch (e) { return null; }
 }
 function runParallel(reqs) {
@@ -420,7 +420,8 @@ function resolveTrack(track) {
   var monoBase = trimSlash(getSetting('monochrome_url', 'https://apiv2.monochrome.st/default'));
   if (!monoBase || monoBase.indexOf('monochrome.tf') !== -1 || monoBase.indexOf('tracks.monochrome.st') !== -1) monoBase = 'https://apiv2.monochrome.st/default';
   var directMono = isDirectMonochromeHost(monoBase), reqs = [], tags = [];
-  if (wantFlac && getBool('enable_monochrome', true) && !isOnCooldown('mono')) {
+  var hasMonoTok = !!String(getSetting('monochrome_token', '') || '').trim();
+  if (wantFlac && getBool('enable_monochrome', true) && (!directMono || hasMonoTok) && !isOnCooldown('mono')) {
     reqs.push({ url: directMono ? (monoBase + '/search/tracks?q=' + encodeURIComponent(query) + '&limit=10') : (monoBase + '/search/?s=' + encodeURIComponent(query)), method: 'GET', timeout: FLAC_TIMEOUT_MS, headers: monoHeaders() });
     tags.push('mono');
   }
@@ -477,8 +478,9 @@ myspoti.provide('audio-source', function (t) { return toAudioAnswer(resolveTrack
 myspoti.provide('download-source', function (t) { return toDownloadAnswer(resolveTrack(t)); });
 myspoti.provide('status', function () {
   var a = [];
-  if (getBool('enable_monochrome', true) && !isOnCooldown('mono')) a.push('Lossless FLAC');
-  if (getBool('enable_jiosaavn', true)) a.push('Verified 320k AAC');
+  var mBase = trimSlash(getSetting('monochrome_url', 'https://apiv2.monochrome.st/default'));
+  if (getBool('enable_monochrome', true) && (!isDirectMonochromeHost(mBase) || String(getSetting('monochrome_token', '') || '').trim()) && !isOnCooldown('mono')) a.push('Lossless FLAC');
+  if (getBool('enable_jiosaavn', true)) a.push('Very High 320k AAC');
   if (getBool('enable_ytm', false)) a.push('YT Music');
   return { live: a.length > 0, detail: a.join(' · ') };
 });
