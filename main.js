@@ -1,9 +1,9 @@
-// Ima-Flow v1.0.3 (ES5 for IMA / Orpheon Rhino runtime)
-var EXT_VER = 'v103';
-var FLAC_TIMEOUT_MS = 1500;
-var FAST_TIMEOUT_MS = 1800;
-var COOLDOWN_MS = 30 * 60 * 1000;
-var CACHE_TTL_MS = 15 * 60 * 1000;
+// Ima-Flow v1.0.4 (ES5 for IMA / Revera / Orpheon Rhino runtime)
+var EXT_VER = 'v104';
+var FLAC_TIMEOUT_MS = 2200;
+var FAST_TIMEOUT_MS = 2000;
+var COOLDOWN_MS = 10 * 60 * 1000;
+var CACHE_TTL_MS = 20 * 60 * 1000;
 var DURATION_TOLERANCE_MS = 15000;
 var MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36';
 var YTM_VR_UA = 'com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L)';
@@ -67,7 +67,7 @@ function markSuccess(hostKey) {
 function markFailure(hostKey) {
   var k = EXT_VER + '_' + hostKey;
   var fails = Number(storageGet('fl_' + k) || '0') + 1;
-  if (fails >= 2) {
+  if (fails >= 3) {
     storageSet('cd_' + k, String(Date.now() + COOLDOWN_MS));
     storageSet('fl_' + k, '0');
   } else {
@@ -75,31 +75,15 @@ function markFailure(hostKey) {
   }
 }
 
-function b64Decode(input) {
-  var c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  var s = String(input || '').replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/=]/g, '');
-  var out = '';
-  var i = 0;
-  while (i < s.length) {
-    var e1 = c.indexOf(s.charAt(i++));
-    var e2 = c.indexOf(s.charAt(i++));
-    var c3 = s.charAt(i++);
-    var c4 = s.charAt(i++);
-    var e3 = c3 === '=' ? 64 : c.indexOf(c3);
-    var e4 = c4 === '=' ? 64 : c.indexOf(c4);
-    if (e1 < 0 || e2 < 0) break;
-    out += String.fromCharCode((e1 << 2) | (e2 >> 4));
-    if (e3 !== 64 && e3 >= 0) out += String.fromCharCode(((e2 & 15) << 4) | (e3 >> 2));
-    if (e4 !== 64 && e4 >= 0) out += String.fromCharCode(((e3 & 3) << 6) | e4);
-  }
-  return out;
-}
-
 function safeJson(text) {
   if (!text || typeof text !== 'string') return null;
   var t = text.replace(/^\s+/, '');
   if (t.charAt(0) !== '{' && t.charAt(0) !== '[') return null;
-  try { return JSON.parse(t); } catch (e) { return null; }
+  try {
+    // Preserve 64 bit numeric track IDs (15+ digits) as strings before JSON.parse
+    var safe = t.replace(/("(?:id|track_id|trackId)"\s*:\s*)(\d{15,})/g, '$1"$2"');
+    return JSON.parse(safe);
+  } catch (e) { return null; }
 }
 
 function primaryArtist(track) {
@@ -118,7 +102,7 @@ function cleanTitle(title) {
     .replace(/\s*\(From\s+'[^']+'\)/ig, '')
     .replace(/\s*[-–—]\s*From\s+["'][^"']+["'].*$/ig, '')
     .replace(/\s*[-–—]\s*From\s+.*$/ig, '')
-    .replace(/\s*\((?:feat\.|ft\.|with)\s+[^)]+\)/ig, '')
+    .replace(/\s*\((?:feat\.\vert{}ft\.\vert{}with)\s+[^)]+\)/ig, '')
     .replace(/\s*\[[^\]]+\]/g, '')
     .replace(/\s*[-–—]\s*(?:Remastered|Single Version|Radio Edit|Original Motion Picture Soundtrack).*$/ig, '')
     .replace(/\s+/g, ' ')
@@ -132,6 +116,12 @@ function normalizeStr(s) {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function toDurMs(val) {
+  var n = Number(val || 0);
+  if (!n || isNaN(n)) return 0;
+  return n < 10000 ? n * 1000 : n;
 }
 
 function durationMatches(targetMs, candidateMs) {
@@ -164,76 +154,185 @@ function httpGetJson(url, timeoutMs, headers) {
   } catch (e) { return null; }
 }
 
-function resolveMonochromeStream(baseUrl, item, wantHiRes) {
-  var id = item && (item.id || item.trackId);
-  if (!id) return null;
-  var q = wantHiRes ? 'HI_RES_LOSSLESS' : 'LOSSLESS';
-  var data = httpGetJson(
-    baseUrl + '/track/?id=' + encodeURIComponent(String(id)) + '&quality=' + q,
-    FLAC_TIMEOUT_MS,
-    { 'Accept': 'application/json', 'Origin': 'https://monochrome.st', 'Referer': 'https://monochrome.st/' }
-  );
-  if (!data) return null;
-
-  var inner = data.data || data;
-  var directUrl = inner.OriginalTrackUrl || inner.originalTrackUrl || inner.url || null;
-  var bitDepth = Number(inner.bitDepth || (wantHiRes ? 24 : 16));
-  var sampleRate = Number(inner.sampleRate || 44100);
-  var durMs = item.duration ? Number(item.duration) * 1000 : undefined;
-
-  if (directUrl && directUrl.indexOf('http') === 0) {
-    return {
-      url: directUrl, mimeType: 'audio/flac', format: 'flac', codec: 'flac',
-      bitDepth: bitDepth, sampleRate: sampleRate, durationMs: durMs,
-      label: 'Monochrome FLAC'
-    };
+function b64Decode(input) {
+  var c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  var s = String(input || '').replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/=]/g, '');
+  var out = '';
+  var i = 0;
+  while (i < s.length) {
+    var e1 = c.indexOf(s.charAt(i++));
+    var e2 = c.indexOf(s.charAt(i++));
+    var c3 = s.charAt(i++);
+    var c4 = s.charAt(i++);
+    var e3 = c3 === '=' ? 64 : c.indexOf(c3);
+    var e4 = c4 === '=' ? 64 : c.indexOf(c4);
+    if (e1 < 0 || e2 < 0) break;
+    out += String.fromCharCode((e1 << 2) | (e2 >> 4));
+    if (e3 !== 64 && e3 >= 0) out += String.fromCharCode(((e2 & 15) << 4) | (e3 >> 2));
+    if (e4 !== 64 && e4 >= 0) out += String.fromCharCode(((e3 & 3) << 6) | e4);
   }
-
-  if (inner.manifest && typeof inner.manifest === 'string') {
-    var decoded = b64Decode(inner.manifest);
-    var jm = safeJson(decoded);
-    if (jm && jm.urls && jm.urls.length) {
-      var m = jm.mimeType || 'audio/flac';
-      var isFlac = m.indexOf('flac') !== -1;
-      return {
-        url: jm.urls[0], mimeType: m,
-        format: isFlac ? 'flac' : 'm4a', codec: isFlac ? 'flac' : 'aac',
-        bitDepth: isFlac ? bitDepth : undefined, sampleRate: sampleRate,
-        durationMs: durMs, label: isFlac ? 'Monochrome FLAC' : 'Monochrome AAC'
-      };
-    }
-    if (decoded.indexOf('<MPD') !== -1) {
-      return {
-        manifest: inner.manifest, mimeType: 'application/dash+xml', format: 'dash-flac',
-        codec: 'flac', bitDepth: bitDepth, sampleRate: sampleRate,
-        durationMs: durMs, label: 'Monochrome DASH FLAC'
-      };
-    }
-  }
-  return null;
+  return out;
 }
 
-function pickMonochromeCandidate(body, track) {
+function isDirectMonochromeHost(baseUrl) {
+  return String(baseUrl || '').toLowerCase().indexOf('tracks.monochrome.st') !== -1;
+}
+
+function extractMonoItems(data) {
+  if (!data) return [];
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.tracks)) return data.tracks;
+  if (Array.isArray(data.items)) return data.items;
+  if (Array.isArray(data.results)) return data.results;
+  if (data.data) {
+    if (Array.isArray(data.data)) return data.data;
+    if (Array.isArray(data.data.tracks)) return data.data.tracks;
+    if (Array.isArray(data.data.items)) return data.data.items;
+  }
+  return [];
+}
+
+function monoArtistText(item) {
+  if (!item) return '';
+  if (typeof item.artist === 'string') return item.artist;
+  if (item.artist && item.artist.name) return item.artist.name;
+  if (Array.isArray(item.artists) && item.artists.length) {
+    var parts = [];
+    for (var i = 0; i < item.artists.length; i++) {
+      var a = item.artists[i];
+      parts.push(typeof a === 'string' ? a : (a.name || ''));
+    }
+    return parts.join(' ');
+  }
+  return '';
+}
+
+function pickDirectMonochromeFlac(baseUrl, body, track) {
   var data = safeJson(body);
-  if (!data) return null;
-  var items = (data.data && data.data.items) || data.items || data.tracks || [];
+  var items = extractMonoItems(data);
   if (!items.length) return null;
 
   var targetIsrc = track.isrc ? String(track.isrc).toUpperCase() : '';
   var targetDur = track.durationMs || 0;
   var targetTitle = normalizeStr(cleanTitle(track.title || track.name));
+  var targetArtist = normalizeStr(primaryArtist(track));
+
+  var best = null;
+  var bestScore = -1;
+
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it) continue;
+    var id = it.id || it.track_id || it.trackId;
+    if (!id) continue;
+    if (it.has_file === false || it.hasFile === false || it.available === false || it.playable === false) continue;
+
+    var candIsrc = it.isrc ? String(it.isrc).toUpperCase() : '';
+    var candDur = toDurMs(it.duration_ms || it.durationMs || it.duration);
+    var candTitle = normalizeStr(cleanTitle(it.title || it.name || ''));
+    var candArtist = normalizeStr(monoArtistText(it));
+
+    if (targetIsrc && candIsrc && candIsrc === targetIsrc) {
+      best = it;
+      bestScore = 100;
+      break;
+    }
+
+    if (!durationMatches(targetDur, candDur)) continue;
+    var score = 0;
+    if (candTitle === targetTitle) score += 50;
+    else if (candTitle && targetTitle && (candTitle.indexOf(targetTitle) !== -1 || targetTitle.indexOf(candTitle) !== -1)) score += 30;
+    else continue;
+
+    if (targetArtist && candArtist && (candArtist.indexOf(targetArtist) !== -1 || targetArtist.indexOf(candArtist) !== -1)) {
+      score += 30;
+    }
+    if (it.has_file === true || it.hasFile === true) score += 10;
+    if (score > bestScore) {
+      bestScore = score;
+      best = it;
+    }
+  }
+
+  if (!best) return null;
+  var bestId = String(best.id || best.track_id || best.trackId);
+  var streamUrl = best.stream_url || best.streamUrl || (baseUrl + '/track/' + encodeURIComponent(bestId));
+  var bitDepth = Number(best.bit_depth || best.bitDepth || 16);
+  var sampleRate = Number(best.sample_rate || best.sampleRate || 44100);
+  var durMs = toDurMs(best.duration_ms || best.durationMs || best.duration);
+
+  return {
+    url: streamUrl,
+    mimeType: 'audio/flac',
+    format: 'flac',
+    codec: 'flac',
+    bitDepth: bitDepth,
+    sampleRate: sampleRate,
+    durationMs: durMs || undefined,
+    headers: {
+      'Origin': 'https://monochrome.st',
+      'Referer': 'https://monochrome.st/',
+      'User-Agent': MOBILE_UA
+    },
+    label: 'Monochrome FLAC ' + bitDepth + 'bit/' + (sampleRate / 1000) + 'kHz'
+  };
+}
+
+function resolveCustomHifiStream(baseUrl, body, track) {
+  var data = safeJson(body);
+  var items = extractMonoItems(data);
+  if (!items.length) return null;
+  var targetIsrc = track.isrc ? String(track.isrc).toUpperCase() : '';
+  var targetTitle = normalizeStr(cleanTitle(track.title || track.name));
+  var targetDur = track.durationMs || 0;
+  var picked = null;
 
   for (var i = 0; i < items.length; i++) {
     if (targetIsrc && items[i].isrc && String(items[i].isrc).toUpperCase() === targetIsrc) {
-      return items[i];
+      picked = items[i]; break;
     }
   }
-  for (var j = 0; j < items.length; j++) {
-    var cand = items[j];
-    var candDur = cand.duration ? Number(cand.duration) * 1000 : 0;
-    if (!durationMatches(targetDur, candDur)) continue;
-    var ct = normalizeStr(cand.title || cand.name || '');
-    if (ct && (ct.indexOf(targetTitle) !== -1 || targetTitle.indexOf(ct) !== -1)) return cand;
+  if (!picked) {
+    for (var j = 0; j < items.length; j++) {
+      var c = items[j];
+      if (!durationMatches(targetDur, toDurMs(c.duration_ms || c.duration))) continue;
+      var ct = normalizeStr(c.title || c.name || '');
+      if (ct && (ct.indexOf(targetTitle) !== -1 || targetTitle.indexOf(ct) !== -1)) { picked = c; break; }
+    }
+  }
+  if (!picked || !picked.id) return null;
+
+  var r = httpGetJson(
+    baseUrl + '/track/?id=' + encodeURIComponent(String(picked.id)) + '&quality=LOSSLESS',
+    FLAC_TIMEOUT_MS,
+    { 'Accept': 'application/json' }
+  );
+  if (!r) return null;
+  var inner = r.data || r;
+  var directUrl = inner.OriginalTrackUrl || inner.originalTrackUrl || inner.url || null;
+  var bitDepth = Number(inner.bitDepth || 16);
+  var sampleRate = Number(inner.sampleRate || 44100);
+  var durMs = toDurMs(picked.duration_ms || picked.duration);
+
+  if (directUrl && directUrl.indexOf('http') === 0) {
+    return {
+      url: directUrl, mimeType: 'audio/flac', format: 'flac', codec: 'flac',
+      bitDepth: bitDepth, sampleRate: sampleRate, durationMs: durMs || undefined,
+      label: 'HiFi FLAC'
+    };
+  }
+  if (inner.manifest && typeof inner.manifest === 'string') {
+    var dec = b64Decode(inner.manifest);
+    var jm = safeJson(dec);
+    if (jm && jm.urls && jm.urls.length) {
+      var m = jm.mimeType || 'audio/flac';
+      var isFlac = m.indexOf('flac') !== -1;
+      return {
+        url: jm.urls[0], mimeType: m, format: isFlac ? 'flac' : 'm4a', codec: isFlac ? 'flac' : 'aac',
+        bitDepth: isFlac ? bitDepth : undefined, sampleRate: sampleRate,
+        durationMs: durMs || undefined, label: isFlac ? 'HiFi FLAC' : 'HiFi AAC'
+      };
+    }
   }
   return null;
 }
@@ -258,7 +357,7 @@ function pickJioSaavnStream(body, track) {
     var mi = s.more_info || {};
     var enc = mi.encrypted_media_url || s.encrypted_media_url;
     if (!enc) continue;
-    var durMs = Number(mi.duration || s.duration || 0) * 1000;
+    var durMs = toDurMs(mi.duration || s.duration);
     if (!durationMatches(targetDur, durMs)) continue;
     var sn = normalizeStr(s.title || s.song || s.name || '');
     if (sn === targetTitle || sn.indexOf(targetTitle) !== -1 || targetTitle.indexOf(sn) !== -1) {
@@ -280,7 +379,7 @@ function pickJioSaavnStream(body, track) {
   var rawUrl = auth && auth.auth_url;
   if (!rawUrl || rawUrl.indexOf('http') !== 0) return null;
 
-  var bDur = Number(bmi.duration || best.duration || 0) * 1000;
+  var bDur = toDurMs(bmi.duration || best.duration);
   return {
     url: toDirectSaavnUrl(rawUrl), mimeType: 'audio/mp4', format: 'm4a', codec: 'aac',
     bitrate: Number(br), sampleRate: 44100, durationMs: bDur || undefined,
@@ -309,10 +408,7 @@ function pickYtmStream(body) {
         headers: { 'Content-Type': 'application/json', 'User-Agent': YTM_VR_UA }
       }
     );
-    if (!pRes || pRes.status !== 200) {
-      logMsg('ytm player fail=' + (pRes ? (pRes.status || pRes.error || 'ERR') : 'NULL'));
-      return null;
-    }
+    if (!pRes || pRes.status !== 200) return null;
     var pJson = safeJson(pRes.body);
     var formats = pJson && pJson.streamingData && pJson.streamingData.adaptiveFormats;
     if (!formats || !formats.length) return null;
@@ -368,25 +464,38 @@ function resolveTrack(track) {
   var query = (cleanTitle(track.title || track.name || '') + ' ' + primaryArtist(track)).trim();
   if (!query) return null;
 
-  var qChoice = getSetting('quality', 'CD Lossless FLAC');
+  var qChoice = getSetting('quality', 'Lossless FLAC (Best)');
   var wantFlac = qChoice !== 'Fast 320k AAC';
-  var wantHiRes = qChoice === 'Hi Res FLAC';
-  var monoBase = trimSlash(getSetting('monochrome_url', 'https://api.monochrome.tf'));
+  var monoBase = trimSlash(getSetting('monochrome_url', 'https://tracks.monochrome.st'));
+  if (!monoBase || monoBase.indexOf('monochrome.tf') !== -1) {
+    monoBase = 'https://tracks.monochrome.st';
+  }
+  var directMono = isDirectMonochromeHost(monoBase);
 
   var reqs = [], tags = [];
 
   if (wantFlac && getBool('enable_monochrome', true) && !isOnCooldown('mono')) {
+    var monoUrl = directMono
+      ? (monoBase + '/search/tracks?q=' + encodeURIComponent(query) + '&limit=10')
+      : (monoBase + '/search/?s=' + encodeURIComponent(query));
     reqs.push({
-      url: monoBase + '/search/?s=' + encodeURIComponent(query),
-      method: 'GET', timeout: FLAC_TIMEOUT_MS,
-      headers: { 'Accept': 'application/json', 'Origin': 'https://monochrome.st', 'Referer': 'https://monochrome.st/' }
+      url: monoUrl,
+      method: 'GET',
+      timeout: FLAC_TIMEOUT_MS,
+      headers: {
+        'Accept': 'application/json',
+        'Origin': 'https://monochrome.st',
+        'Referer': 'https://monochrome.st/',
+        'User-Agent': MOBILE_UA
+      }
     });
     tags.push('mono');
   }
   if (getBool('enable_jiosaavn', true)) {
     reqs.push({
       url: 'https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&q=' + encodeURIComponent(query) + '&n=5',
-      method: 'GET', timeout: FAST_TIMEOUT_MS,
+      method: 'GET',
+      timeout: FAST_TIMEOUT_MS,
       headers: { 'Accept': 'application/json', 'User-Agent': MOBILE_UA }
     });
     tags.push('jio');
@@ -394,7 +503,8 @@ function resolveTrack(track) {
   if (getBool('enable_ytm', true)) {
     reqs.push({
       url: 'https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
-      method: 'POST', timeout: FAST_TIMEOUT_MS,
+      method: 'POST',
+      timeout: FAST_TIMEOUT_MS,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         query: query,
@@ -422,8 +532,9 @@ function resolveTrack(track) {
 
   var entry = null;
   if (monoBody) {
-    var item = pickMonochromeCandidate(monoBody, track);
-    if (item) entry = resolveMonochromeStream(monoBase, item, wantHiRes);
+    entry = directMono
+      ? pickDirectMonochromeFlac(monoBase, monoBody, track)
+      : resolveCustomHifiStream(monoBase, monoBody, track);
   }
   if (!entry && jioBody) entry = pickJioSaavnStream(jioBody, track);
   if (!entry && ytmBody) entry = pickYtmStream(ytmBody);
@@ -436,7 +547,7 @@ function resolveTrack(track) {
 function toAudioAnswer(e) {
   if (!e) return null;
   var codecOut = e.codec;
-  if (codecOut !== 'flac' && getBool('label_lossless', true)) {
+  if (codecOut !== 'flac' && getBool('force_lossless_label', false)) {
     codecOut = 'lossless';
   }
   var o = { mimeType: e.mimeType, codec: codecOut, sampleRate: e.sampleRate };

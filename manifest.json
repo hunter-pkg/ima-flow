@@ -1,11 +1,12 @@
 {
   "id": "github.ima.flow",
   "name": "Ima-Flow",
-  "version": "1.0.3",
-  "versionCode": 4,
+  "version": "1.0.5",
+  "versionCode": 6,
   "apiVersion": 1,
   "author": "Hunter",
-  "description": "Zero delay parallel lossless FLAC and 320k AAC source from the creator of IMA.",
+  "homepage": "https://github.com/hunter-pkg/IMA-Music",
+  "description": "Zero delay lossless FLAC and 320k AAC source from the creator of IMA (github.com/hunter-pkg/IMA-Music).",
   "actions": [
     {
       "name": "audio.source",
@@ -21,14 +22,13 @@
     },
     {
       "name": "settings.page",
-      "why": "Configure quality, Now Playing label, mirrors, and cache reset"
+      "why": "Configure FLAC quality, sources, and cache reset"
     },
     {
       "name": "network",
       "hosts": [
         "tracks.monochrome.st",
         "*.monochrome.st",
-        "*.monochrome.tf",
         "www.jiosaavn.com",
         "music.youtube.com",
         "www.youtube.com"
@@ -42,28 +42,21 @@
       "type": "choice",
       "label": "Audio quality",
       "options": [
-        "CD Lossless FLAC",
-        "Hi Res FLAC",
+        "Lossless FLAC (Best)",
         "Fast 320k AAC"
       ],
-      "default": "CD Lossless FLAC"
-    },
-    {
-      "key": "label_lossless",
-      "type": "toggle",
-      "label": "Show Lossless in Now Playing",
-      "default": true
+      "default": "Lossless FLAC (Best)"
     },
     {
       "key": "enable_monochrome",
       "type": "toggle",
-      "label": "Monochrome FLAC",
+      "label": "Monochrome Lossless FLAC",
       "default": true
     },
     {
       "key": "enable_jiosaavn",
       "type": "toggle",
-      "label": "JioSaavn 320k AAC (Official)",
+      "label": "JioSaavn 320k AAC (Regional and fallback)",
       "default": true
     },
     {
@@ -76,12 +69,19 @@
       "key": "monochrome_url",
       "type": "text",
       "label": "Monochrome or HiFi URL",
-      "default": "https://api.monochrome.tf"
+      "default": "https://tracks.monochrome.st"
+    },
+    {
+      "key": "force_lossless_label",
+      "type": "toggle",
+      "label": "Show Lossless badge on AAC fallback",
+      "default": false
     },
     {
       "key": "reset_cache",
       "type": "button",
       "label": "Clear cache and mirror cooldowns"
     }
-  ]
+  ],
+  "icon": "icon.png"
 }
