@@ -1,5 +1,5 @@
 // Ima-Flow v1.0.4 (ES5 for IMA / Revera / Orpheon Rhino runtime)
-var EXT_VER = 'v104';
+var EXT_VER = 'v107';
 var FLAC_TIMEOUT_MS = 2200;
 var FAST_TIMEOUT_MS = 2000;
 var COOLDOWN_MS = 10 * 60 * 1000;
@@ -54,6 +54,11 @@ function clearAllState() {
   storageSet('fl_' + EXT_VER + '_mono', '0');
   storageSet('cg_' + EXT_VER, String(Date.now()));
   logMsg('cache and cooldowns cleared');
+  try {
+    if (typeof myspoti.notify === 'function') {
+      myspoti.notify('Ima-Flow cache and mirror cooldowns cleared');
+    }
+  } catch (e) {}
 }
 
 function isOnCooldown(hostKey) {
@@ -175,7 +180,8 @@ function b64Decode(input) {
 }
 
 function isDirectMonochromeHost(baseUrl) {
-  return String(baseUrl || '').toLowerCase().indexOf('tracks.monochrome.st') !== -1;
+  var u = String(baseUrl || '').toLowerCase();
+  return u.indexOf('monochrome.st') !== -1;
 }
 
 function extractMonoItems(data) {
@@ -466,9 +472,9 @@ function resolveTrack(track) {
 
   var qChoice = getSetting('quality', 'Lossless FLAC (Best)');
   var wantFlac = qChoice !== 'Fast 320k AAC';
-  var monoBase = trimSlash(getSetting('monochrome_url', 'https://tracks.monochrome.st'));
-  if (!monoBase || monoBase.indexOf('monochrome.tf') !== -1) {
-    monoBase = 'https://tracks.monochrome.st';
+  var monoBase = trimSlash(getSetting('monochrome_url', 'https://apiv2.monochrome.st/default'));
+  if (!monoBase || monoBase.indexOf('monochrome.tf') !== -1 || monoBase.indexOf('tracks.monochrome.st') !== -1) {
+    monoBase = 'https://apiv2.monochrome.st/default';
   }
   var directMono = isDirectMonochromeHost(monoBase);
 
