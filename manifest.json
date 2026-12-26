@@ -1,0 +1,93 @@
+{
+  "id": "github.ima.flow",
+  "name": "ima-flow",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "author": "Hunter",
+  "description": "Zero delay parallel lossless FLAC and 320k AAC source for IMA.",
+  "actions": [
+    {
+      "name": "audio.source",
+      "why": "Stream lossless FLAC and fast 320k AAC audio"
+    },
+    {
+      "name": "download.source",
+      "why": "Download tracks offline in FLAC or M4A"
+    },
+    {
+      "name": "storage",
+      "why": "Cache stream lookups and 15 minute mirror cooldowns"
+    },
+    {
+      "name": "settings.page",
+      "why": "Configure quality, mirrors, and cache reset"
+    },
+    {
+      "name": "network",
+      "hosts": [
+        "tracks.monochrome.st",
+        "*.monochrome.st",
+        "mls.kouzu.in",
+        "*.kouzu.in",
+        "jio.shnwaz.dev",
+        "music.youtube.com"
+      ],
+      "why": "Query FLAC mirrors, JioSaavn, and YouTube Music"
+    }
+  ],
+  "settings": [
+    {
+      "key": "quality",
+      "type": "choice",
+      "label": "Audio quality",
+      "options": [
+        "CD Lossless FLAC",
+        "Hi Res FLAC",
+        "Fast 320k AAC"
+      ],
+      "default": "CD Lossless FLAC"
+    },
+    {
+      "key": "enable_monochrome",
+      "type": "toggle",
+      "label": "Monochrome FLAC",
+      "default": true
+    },
+    {
+      "key": "enable_qobuz",
+      "type": "toggle",
+      "label": "Qobuz Backup FLAC",
+      "default": true
+    },
+    {
+      "key": "enable_jiosaavn",
+      "type": "toggle",
+      "label": "JioSaavn 320k AAC",
+      "default": true
+    },
+    {
+      "key": "enable_ytm",
+      "type": "toggle",
+      "label": "YouTube Music fallback",
+      "default": true
+    },
+    {
+      "key": "monochrome_url",
+      "type": "text",
+      "label": "Monochrome or HiFi URL",
+      "default": "https://tracks.monochrome.st"
+    },
+    {
+      "key": "qobuz_url",
+      "type": "text",
+      "label": "Qobuz Backup URL",
+      "default": "https://mls.kouzu.in"
+    },
+    {
+      "key": "reset_cache",
+      "type": "button",
+      "label": "Clear cache and mirror cooldowns"
+    }
+  ]
+}
