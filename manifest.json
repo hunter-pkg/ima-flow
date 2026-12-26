@@ -1,8 +1,8 @@
 {
   "id": "github.ima.flow",
   "name": "ima-flow",
-  "version": "1.0.1",
-  "versionCode": 2,
+  "version": "1.0.2",
+  "versionCode": 3,
   "apiVersion": 1,
   "author": "Hunter",
   "description": "Zero delay parallel lossless FLAC and 320k AAC source from the creator of IMA.",
@@ -17,7 +17,7 @@
     },
     {
       "name": "storage",
-      "why": "Cache stream lookups and 15 minute mirror cooldowns"
+      "why": "Cache stream lookups and mirror cooldowns"
     },
     {
       "name": "settings.page",
