@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="icon.png" width="128" height="128" alt="Ima-Flow Icon" />
-</p>
-
 <h1 align="center">Ima-Flow</h1>
 
 <p align="center">
